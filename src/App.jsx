@@ -13,6 +13,7 @@ import LiveStudioController from './pages/LiveStudioController';
 import MediaLibrary from './pages/MediaLibrary';
 import SchedulesWorkspace from './pages/SchedulesWorkspace';
 import ActiveRoom from './pages/ActiveRoom';
+import TvReceiver from './pages/TvReceiver';
 
 function AuthenticatedShell({ children, onOpenPairModal }) {
   return (
@@ -72,6 +73,7 @@ export default function App() {
               <Route path="/login" element={<Login />} />
 
               <Route path="/receiver" element={<DisplayReceiver />} />
+              <Route path="/tv" element={<TvReceiver />} />
 
               <Route
                 path="/console/*"

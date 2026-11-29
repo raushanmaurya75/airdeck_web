@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Tv, Plus, Search } from 'lucide-react';
 import DisplayCard from '../components/DisplayCard';
 import PairDisplayModal from '../components/PairDisplayModal';
@@ -49,13 +50,22 @@ export default function DisplaysWorkspace({ isPairModalOpen, setIsPairModalOpen 
             </p>
           </div>
 
-          <button
-            onClick={() => setIsPairModalOpen(true)}
-            className="btn-ref-primary flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium shrink-0 self-start sm:self-center cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Pair New Display</span>
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-center">
+            <Link
+              to="/console/room/new"
+              className="btn-ref-primary flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create Live Room</span>
+            </Link>
+            <button
+              onClick={() => setIsPairModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium shrink-0 cursor-pointer rounded border border-hairline bg-surface text-primary-token"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Pair New Display</span>
+            </button>
+          </div>
         </div>
       </section>
 
