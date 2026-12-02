@@ -128,7 +128,7 @@ export default function DisplayCard({ display, onDelete }) {
 
           <div className="flex items-center gap-2 text-[11px] font-mono text-muted-token">
             <HardDrive className="w-3.5 h-3.5 text-muted-token shrink-0" />
-            <span>{display.socStorage || '12.4 GB Flash Used'} • {display.resolution || '4K UHD'}</span>
+            <span>{display.socStorage || ''} • {display.resolution || ''}</span>
           </div>
         </div>
       </div>

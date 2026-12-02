@@ -43,23 +43,17 @@ export function saveDisplay(displayData) {
     const displayToSave = {
       id: displayData.id || `disp-${Date.now().toString(36)}`,
       name: displayData.name?.trim() || 'Commercial Display',
-      location: displayData.location?.trim() || 'Default Zone',
+      location: displayData.location?.trim() || '',
       pairingCode: displayData.pairingCode?.trim().toUpperCase() || generatePairingCode(),
       status: displayData.status || 'online',
-      activeMedia: displayData.activeMedia || {
-        title: 'Architectural Showreel 4K (Continuous Loop)',
-        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-        type: 'direct',
-      },
-      schedule: displayData.schedule || '24/7 Continuous Loop',
-      overlayText:
-        displayData.overlayText ||
-        'AIRDECK BROADCAST NODE • DIRECT HARDWARE ACCELERATION',
+      activeMedia: displayData.activeMedia || null,
+      schedule: displayData.schedule || '',
+      overlayText: displayData.overlayText || '',
       pairedAt: displayData.pairedAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      socStorage: displayData.socStorage || '12.4 GB / 32 GB Flash (38%)',
-      uptime: displayData.uptime || '14d 08h 22m',
-      resolution: displayData.resolution || '3840 x 2160 (4K UHD)',
+      socStorage: displayData.socStorage || '',
+      uptime: displayData.uptime || '',
+      resolution: displayData.resolution || '',
     };
 
     if (existingIndex >= 0) {

@@ -24,8 +24,8 @@ export default function AuthenticatedNavbar() {
 
   const navTabs = [
     { name: 'Displays', path: '/console', count: displayCount },
-    { name: 'Media Library', path: '/console/media', count: 3 },
-    { name: 'Schedules', path: '/console/schedules', count: 3 },
+    { name: 'Media Library', path: '/console/media', count: 0 },
+    { name: 'Schedules', path: '/console/schedules', count: 0 },
   ];
 
   return (

@@ -2,29 +2,7 @@ import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 
-const INITIAL_SCHEDULES = [
-  {
-    id: 'block-01',
-    time: '07:30 - 11:30',
-    title: 'Morning Block',
-    subtitle: 'Loop: Convocation Keynote Reel • All Paired Displays (Mon – Sat)',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'block-02',
-    time: '11:30 - 16:30',
-    title: 'Afternoon Block',
-    subtitle: 'Loop: Dining Hall Daily Specials • Dining & Commons Zones (Mon – Fri)',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'block-03',
-    time: '16:30 - 22:00',
-    title: 'Evening Block',
-    subtitle: 'Loop: End-Semester Exam Timetable • Academic & Library Zones (Daily)',
-    status: 'ACTIVE',
-  },
-];
+const INITIAL_SCHEDULES = [];
 
 export default function SchedulesWorkspace() {
   const { info } = useToast();

@@ -2,41 +2,7 @@ import React, { useState } from 'react';
 import { Upload, Trash2 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 
-const INITIAL_MEDIA_LIBRARY = [
-  {
-    id: 'med-01',
-    category: 'VIDEO',
-    duration: '15s',
-    title: 'Convocation Keynote Reel',
-    subtitle: '4K Hardware-Decoded Loop • 60 FPS',
-    format: 'MP4 • H.264',
-    size: '46.8 MB',
-    checksum: 'SHA-256 ✓',
-    resolution: '3840x2160',
-  },
-  {
-    id: 'med-02',
-    category: 'IMAGES',
-    duration: '12s',
-    title: 'Dining Hall Daily Specials',
-    subtitle: 'High-Contrast Menu Board Graphic',
-    format: 'PNG • Lossless',
-    size: '4.2 MB',
-    checksum: 'SHA-256 ✓',
-    resolution: '3840x2160',
-  },
-  {
-    id: 'med-03',
-    category: 'PDF SLIDES',
-    duration: '18s',
-    title: 'End-Semester Exam Timetable',
-    subtitle: 'Auto-Rasterized Multi-Page Circular',
-    format: 'PDF • 6 Pages',
-    size: '1.9 MB',
-    checksum: 'SHA-256 ✓',
-    resolution: '1920x1080',
-  },
-];
+const INITIAL_MEDIA_LIBRARY = [];
 
 export default function MediaLibrary() {
   const { success, warning } = useToast();

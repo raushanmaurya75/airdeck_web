@@ -303,6 +303,7 @@ function VideoPanel({ session }) {
   const [url, setUrl] = useState('');
   const [live, setLive] = useState(false);
   const [q, setQ] = useState('2500');
+  const [loop, setLoop] = useState(false);
 
   const attach = () => {
     const v = vref.current;
@@ -312,10 +313,16 @@ function VideoPanel({ session }) {
       warning('Browser not supported', 'Use Chrome or Edge on desktop for live video.');
       return;
     }
+    // Always capture a fresh stream: after a video ends, the old capture tracks can stay dead on replay.
     const stream = cap.call(v);
     stream.onaddtrack = () => session.setStream(stream, 'video');
     session.setStream(stream, 'video');
     setLive(true);
+  };
+
+  const streamAlive = () => {
+    const st = session.stream;
+    return !!(st && st.getVideoTracks().some((t) => t.readyState === 'live'));
   };
 
   const stop = () => {
@@ -367,6 +374,18 @@ function VideoPanel({ session }) {
           <option value="2500">720p (~2.5 Mbps / TV)</option>
           <option value="4500">1080p (~4.5 Mbps / TV)</option>
         </select>
+        <label className="flex items-center gap-1.5 text-xs text-primary-token cursor-pointer">
+          <input
+            id="video-loop"
+            type="checkbox"
+            checked={loop}
+            onChange={(e) => {
+              setLoop(e.target.checked);
+              if (vref.current) vref.current.loop = e.target.checked;
+            }}
+          />
+          Loop
+        </label>
         {live && (
           <button className={btn} onClick={stop}>
             <Square className="w-3.5 h-3.5" /> Stop on TVs
@@ -383,7 +402,9 @@ function VideoPanel({ session }) {
             preload="auto"
             playsInline
             className="w-full h-full"
-            onPlay={() => !live && attach()}
+            loop={loop}
+            onPlay={() => (!live || !streamAlive()) && attach()}
+            onSeeked={() => !streamAlive() && attach()}
             onError={() => warning('Video error', 'Could not load this video. Try a local file.')}
           />
         ) : (

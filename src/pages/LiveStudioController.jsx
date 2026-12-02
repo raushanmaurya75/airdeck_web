@@ -18,32 +18,7 @@ import {
 import { getDisplayById, updateDisplay } from '../services/storageService';
 import { useToast } from '../context/ToastContext';
 
-const PRESET_MEDIA = [
-  {
-    id: 'media-1',
-    title: 'Architectural Showreel 4K (Continuous Loop)',
-    url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    type: 'video',
-    duration: '09:56',
-    filesize: '142 MB Cached',
-  },
-  {
-    id: 'media-2',
-    title: 'Commercial Atrium Ambient Reel (Direct MP4)',
-    url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-    type: 'video',
-    duration: '10:53',
-    filesize: '188 MB Cached',
-  },
-  {
-    id: 'media-3',
-    title: 'Studio Keynote Demo Stream (WebRTC Mock)',
-    url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
-    type: 'video',
-    duration: '12:14',
-    filesize: '215 MB Cached',
-  },
-];
+const PRESET_MEDIA = [];
 
 export default function LiveStudioController() {
   const { id } = useParams();
@@ -54,7 +29,7 @@ export default function LiveStudioController() {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isWifiCut, setIsWifiCut] = useState(false);
   const [overlayText, setOverlayText] = useState('AIRDECK BROADCAST NODE • DIRECT HARDWARE ACCELERATION');
-  const [activeMedia, setActiveMedia] = useState(PRESET_MEDIA[0]);
+  const [activeMedia, setActiveMedia] = useState({ id: 'none', title: 'Nothing playing', url: '', type: 'video' });
   const [secondsElapsed, setSecondsElapsed] = useState(258);
 
   const videoRef = useRef(null);
@@ -205,7 +180,7 @@ export default function LiveStudioController() {
           <div className="flex items-center gap-3 text-xs font-mono text-secondary-token">
             <span className="hidden md:inline-flex items-center gap-1.5">
               <Tv className="w-3.5 h-3.5 text-muted-token" />
-              <span>{display.resolution || '4K UHD'}</span>
+              <span>{display.resolution || ''}</span>
             </span>
             <span className="text-muted-token hidden md:inline">•</span>
             <span className="flex items-center gap-1.5">
@@ -448,12 +423,12 @@ export default function LiveStudioController() {
               <div className="space-y-2 text-xs font-mono">
                 <div className="flex items-center justify-between p-2 rounded bg-recessed border border-hairline">
                   <span className="text-secondary-token">SoC Storage:</span>
-                  <span className="text-primary-token font-medium">{display.socStorage || '12.4 GB / 32 GB Used'}</span>
+                  <span className="text-primary-token font-medium">{display.socStorage || '-'}</span>
                 </div>
 
                 <div className="flex items-center justify-between p-2 rounded bg-recessed border border-hairline">
                   <span className="text-secondary-token">Endpoint Uptime:</span>
-                  <span className="text-primary-token font-medium">{display.uptime || '14d 08h 22m'}</span>
+                  <span className="text-primary-token font-medium">{display.uptime || '-'}</span>
                 </div>
 
                 <div className="flex items-center justify-between p-2 rounded bg-recessed border border-hairline">

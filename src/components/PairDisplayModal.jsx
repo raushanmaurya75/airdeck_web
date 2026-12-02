@@ -46,17 +46,10 @@ export default function PairDisplayModal({ isOpen, onClose, onDisplayPaired }) {
     try {
       const newDisplay = {
         name: trimmedName,
-        location: trimmedLoc || 'Ground Atrium • 4K Panel',
+        location: trimmedLoc,
         pairingCode: cleanCode,
         status: 'online',
-        activeMedia: {
-          title: 'Convocation Keynote Reel',
-          url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-          type: 'direct',
-        },
-        schedule: 'Loop: Convocation Keynote Reel (Mon – Sat)',
-        overlayText: 'CAMPUS NOTICE: AIRDECK BROADCAST NODE ACTIVE',
-      };
+              };
 
       const saved = saveDisplay(newDisplay);
       success('Display Paired', `Screen "${trimmedName}" (${saved.pairingCode}) bound successfully.`);

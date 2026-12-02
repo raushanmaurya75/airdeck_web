@@ -11,23 +11,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 
-const DEMO_PRESETS = [
-  {
-    title: 'Commercial 4K Loop (Direct MP4)',
-    url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-    type: 'direct',
-  },
-  {
-    title: 'Architectural Showreel (Direct MP4)',
-    url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-    type: 'direct',
-  },
-  {
-    title: 'Demo Keynote Stream (YouTube)',
-    url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-    type: 'youtube',
-  },
-];
+const DEMO_PRESETS = [];
 
 export default function VideoPlayer({ video, onVideoChange, isCasting }) {
   const { success, error: toastError, warning } = useToast();
