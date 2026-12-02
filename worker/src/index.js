@@ -1,6 +1,6 @@
 // AirDeck private signaling + TURN credentials (Cloudflare Worker + Durable Object).
 // /ws?room=CODE   WebSocket pub/sub scoped to one room (messages never leave the room)
-// /turn           short-lived TURN credentials (needs secrets TURN_KEY_ID, TURN_API_TOKEN)
+// /turn           ICE servers: Metered TURN (secrets METERED_DOMAIN, METERED_SECRET), or Cloudflare TURN (TURN_KEY_ID, TURN_API_TOKEN), else STUN
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': '*',
@@ -18,6 +18,23 @@ export default {
     }
     if (url.pathname === '/turn') {
       const fallback = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+      if (env.METERED_DOMAIN && env.METERED_SECRET) {
+        try {
+          const now = Date.now();
+          if (!globalThis.__ice || globalThis.__ice.exp < now) {
+            const c = await fetch(`https://${env.METERED_DOMAIN}/api/v1/turn/credential?secretKey=${env.METERED_SECRET}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ expiryInSeconds: 14400, label: 'airdeck' }),
+            });
+            const cj = await c.json();
+            const r = await fetch(`https://${env.METERED_DOMAIN}/api/v1/turn/credentials?apiKey=${cj.apiKey}`);
+            const j = await r.json();
+            if (Array.isArray(j) && j.length) globalThis.__ice = { ice: j, exp: now + 3 * 3600 * 1000 };
+          }
+          if (globalThis.__ice) return Response.json({ iceServers: globalThis.__ice.ice, turn: true }, { headers: CORS });
+        } catch (_) {}
+      }
       if (!env.TURN_KEY_ID || !env.TURN_API_TOKEN) {
         return Response.json({ iceServers: fallback, turn: false }, { headers: CORS });
       }
