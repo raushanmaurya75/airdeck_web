@@ -74,7 +74,7 @@ export class ReceiverSession {
 
   async _onOffer(sdp) {
     this.pc?.close();
-    const pc = (this.pc = new RTCPeerConnection({ iceServers: await getIceServers() }));
+    const pc = (this.pc = new RTCPeerConnection({ iceServers: await getIceServers(this.code) }));
     pc.onicecandidate = (e) => {
       if (e.candidate) this.sig.publish(`${this.base}/host`, { t: 'ice', id: this.id, c: e.candidate.toJSON() });
     };

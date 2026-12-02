@@ -18,22 +18,42 @@ export default {
     }
     if (url.pathname === '/turn') {
       const fallback = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+      // Gate: relay credentials only for a live room (host connected and published) and with a per-room hourly cap.
+      const room = (url.searchParams.get('room') || '').toUpperCase();
+      let allowed = false;
+      if (/^[A-Z0-9]{4,12}$/.test(room)) {
+        try {
+          const r = await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch('https://room/active');
+          const aj = await r.json(); allowed = aj.ok === true;
+        } catch (_) {}
+      }
+      if (!allowed) return Response.json({ iceServers: fallback, turn: false }, { headers: CORS });
       if (env.METERED_DOMAIN && env.METERED_SECRET) {
         try {
           const now = Date.now();
           if (!globalThis.__ice || globalThis.__ice.exp < now) {
-            const c = await fetch(`https://${env.METERED_DOMAIN}/api/v1/turn/credential?secretKey=${env.METERED_SECRET}`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ expiryInSeconds: 14400, label: 'airdeck' }),
-            });
-            const cj = await c.json();
-            const r = await fetch(`https://${env.METERED_DOMAIN}/api/v1/turn/credentials?apiKey=${cj.apiKey}`);
+            // The free Metered plan allows only a few credentials. Create ONE non-expiring credential once,
+            // keep its apiKey in a Durable Object, and reuse it forever.
+            const cfg = env.ROOMS.get(env.ROOMS.idFromName('__cfg__'));
+            let apiKey = (await (await cfg.fetch('https://room/cfg')).json()).apiKey;
+            if (!apiKey) {
+              const c = await fetch(`https://${env.METERED_DOMAIN}/api/v1/turn/credential?secretKey=${env.METERED_SECRET}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ label: 'airdeck-main' }),
+              });
+              const cj = await c.json();
+              if (!cj.apiKey) return Response.json({ iceServers: fallback, turn: false }, { headers: CORS });
+              apiKey = cj.apiKey;
+              await cfg.fetch('https://room/cfg', { method: 'POST', body: JSON.stringify({ apiKey }) });
+            }
+            const r = await fetch(`https://${env.METERED_DOMAIN}/api/v1/turn/credentials?apiKey=${apiKey}`);
             const j = await r.json();
-            if (Array.isArray(j) && j.length) globalThis.__ice = { ice: j, exp: now + 3 * 3600 * 1000 };
+            if (Array.isArray(j) && j.length) globalThis.__ice = { ice: j, exp: now + 3600 * 1000 };
+            else return Response.json({ iceServers: fallback, turn: false }, { headers: CORS });
           }
           if (globalThis.__ice) return Response.json({ iceServers: globalThis.__ice.ice, turn: true }, { headers: CORS });
-        } catch (_) {}
+        } catch (e) { return Response.json({ iceServers: fallback, turn: false }, { headers: CORS }); }
       }
       if (!env.TURN_KEY_ID || !env.TURN_API_TOKEN) {
         return Response.json({ iceServers: fallback, turn: false }, { headers: CORS });
@@ -57,11 +77,27 @@ export default {
 };
 
 export class Room {
-  constructor() {
+  constructor(state) {
+    this.state = state;
     this.socks = new Map(); // ws -> Set(topics)
     this.retained = new Map(); // topic -> {msg, ws}
   }
   async fetch(req) {
+    if (new URL(req.url).pathname === '/cfg') {
+      if (req.method === 'POST') {
+        await this.state.storage.put('cfg', JSON.parse(await req.text()));
+        return Response.json({ ok: true });
+      }
+      return Response.json((await this.state.storage.get('cfg')) || {});
+    }
+    if (new URL(req.url).pathname === '/active') {
+      const now = Date.now();
+      this.turnHits = (this.turnHits || []).filter((t) => now - t < 3600000);
+      const live = this.socks.size > 0 && this.retained.size > 0;
+      const ok = live && this.turnHits.length < 120;
+      if (ok) this.turnHits.push(now);
+      return Response.json({ ok });
+    }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);

@@ -39,7 +39,6 @@ export class HostSession {
     this.sig.onStatus = (n) => this.onSignalStatus(n);
     this.sig.connect();
     this.sig.subscribe(`${this.base}/host`, (m) => this._onSignal(m));
-    getIceServers().then((i) => (this.ice = i));
     this._publishStatus();
     this._statusTimer = setInterval(() => this._publishStatus(), 20000);
     this._ping = setInterval(() => this._pingAll(), 3000);
@@ -161,7 +160,7 @@ export class HostSession {
   }
 
   async _accept(id, name, res, sid) {
-    const pc = new RTCPeerConnection({ iceServers: this.ice || (await getIceServers()) });
+    const pc = new RTCPeerConnection({ iceServers: (await getIceServers(this.code)) });
     const peer = { id, name: name || 'TV', pc, status: 'connecting', rtt: null, info: res || '', sent: new Set(), sid: sid ?? this._lastSid ?? '' };
     this.peers.set(id, peer);
     peer.ctl = pc.createDataChannel('ctl', { ordered: true });

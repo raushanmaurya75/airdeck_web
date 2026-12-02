@@ -22,13 +22,13 @@ const wsUrl = (room) => SIGNAL_URL.replace(/^http/, 'ws').replace(/\/$/, '') + '
 
 let iceCache = null;
 /** ICE servers incl. TURN relay (needed when devices are on different networks). */
-export async function getIceServers() {
+export async function getIceServers(room) {
   if (iceCache) return iceCache;
   const fb = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
   try {
-    const r = await fetch(SIGNAL_URL.replace(/\/$/, '') + '/turn');
+    const r = await fetch(SIGNAL_URL.replace(/\/$/, '') + '/turn?room=' + encodeURIComponent(normalizeCode(room || '')));
     const j = await r.json();
-    if (j.iceServers) return (iceCache = j.iceServers);
+    if (j.iceServers) return j.turn ? (iceCache = j.iceServers) : j.iceServers;
   } catch {}
   return fb;
 }

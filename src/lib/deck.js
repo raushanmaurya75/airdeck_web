@@ -13,6 +13,22 @@ async function blobSize(blob) {
   return s;
 }
 
+// Older browsers lack Map.getOrInsertComputed (used by some pdf.js versions).
+for (const C of [Map, WeakMap]) {
+  if (!C.prototype.getOrInsertComputed) {
+    C.prototype.getOrInsertComputed = function (k, f) {
+      if (!this.has(k)) this.set(k, f(k));
+      return this.get(k);
+    };
+  }
+  if (!C.prototype.getOrInsert) {
+    C.prototype.getOrInsert = function (k, v) {
+      if (!this.has(k)) this.set(k, v);
+      return this.get(k);
+    };
+  }
+}
+
 /** @returns {Promise<{id:string,name:string,pages:{blob:Blob,w:number,h:number}[]}>} */
 export async function buildDeck(files, onProgress = () => {}) {
   const id = Math.random().toString(36).slice(2, 10);
@@ -22,8 +38,8 @@ export async function buildDeck(files, onProgress = () => {}) {
   if (!first) throw new Error('No file');
 
   if (first.type === 'application/pdf' || /\.pdf$/i.test(first.name)) {
-    const pdfjs = await import('pdfjs-dist/build/pdf.min.mjs');
-    const worker = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.min.mjs');
+    const worker = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default;
     pdfjs.GlobalWorkerOptions.workerSrc = worker;
     const data = new Uint8Array(await first.arrayBuffer());
     const pdf = await pdfjs.getDocument({ data }).promise;
