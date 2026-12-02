@@ -4,11 +4,8 @@
 //  - 'ctl' data channel: live events (page, scroll, pointer, video state)
 //  - 'bulk' data channel: slide images pushed once, in chunks
 //  - one sendonly video + audio transceiver per TV: live video / screen share
-import { Signaling, ROOT } from './signaling.js';
+import { Signaling, ROOT, getIceServers } from './signaling.js';
 
-const ICE = [
-  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
-];
 const CHUNK = 24 * 1024;
 
 function b64(u8) {
@@ -34,7 +31,7 @@ export class HostSession {
     this.ticker = '';
     this.onChange = () => {};
     this.onSignalStatus = () => {};
-    this.sig = new Signaling({ will: { topic: `${this.base}/status`, payload: '', retain: true } });
+    this.sig = new Signaling(code);
     this._ping = null;
   }
 
@@ -42,12 +39,12 @@ export class HostSession {
     this.sig.onStatus = (n) => this.onSignalStatus(n);
     this.sig.connect();
     this.sig.subscribe(`${this.base}/host`, (m) => this._onSignal(m));
+    getIceServers().then((i) => (this.ice = i));
     this._publishStatus();
     this._statusTimer = setInterval(() => this._publishStatus(), 20000);
     this._ping = setInterval(() => this._pingAll(), 3000);
     // brokers connect asynchronously; re-publish shortly after start
-    setTimeout(() => this._publishStatus(), 1500);
-    setTimeout(() => this._publishStatus(), 4000);
+
   }
 
   stop() {
@@ -102,18 +99,19 @@ export class HostSession {
     if (!m || !m.id) return;
     if (m.t === 'join') {
       const existing = this.peers.get(m.id);
-      if (existing && existing.status === 'connected') {
-        // TV restarted its connection
-        this._closePeer(existing);
+      if (existing) {
+        if (existing.sid === (m.sid || '')) return; // retried join of the same attempt
+        this._closePeer(existing); // TV restarted its connection
         this.peers.delete(m.id);
       }
+      this._lastSid = m.sid || '';
       if (this.approval && !(this.approvedIds && this.approvedIds.has(m.id))) {
-        this.pending.set(m.id, { id: m.id, name: m.name || 'TV' });
+        this.pending.set(m.id, { id: m.id, name: m.name || 'TV', sid: m.sid || '' });
         this.sig.publish(this._tvTopic(m.id), { t: 'wait' });
         this.onChange();
         return;
       }
-      this._accept(m.id, m.name, m.res);
+      this._accept(m.id, m.name, m.res, m.sid || '');
     } else if (m.t === 'answer') {
       const p = this.peers.get(m.id);
       if (p)
@@ -143,7 +141,7 @@ export class HostSession {
     if (!p) return;
     this.pending.delete(id);
     (this.approvedIds ||= new Set()).add(id);
-    this._accept(id, p.name);
+    this._accept(id, p.name, undefined, p.sid);
   }
 
   deny(id) {
@@ -162,9 +160,9 @@ export class HostSession {
     this.approvedIds?.delete(id);
   }
 
-  async _accept(id, name, res) {
-    const pc = new RTCPeerConnection({ iceServers: ICE });
-    const peer = { id, name: name || 'TV', pc, status: 'connecting', rtt: null, info: res || '', sent: new Set() };
+  async _accept(id, name, res, sid) {
+    const pc = new RTCPeerConnection({ iceServers: this.ice || (await getIceServers()) });
+    const peer = { id, name: name || 'TV', pc, status: 'connecting', rtt: null, info: res || '', sent: new Set(), sid: sid ?? this._lastSid ?? '' };
     this.peers.set(id, peer);
     peer.ctl = pc.createDataChannel('ctl', { ordered: true });
     peer.bulk = pc.createDataChannel('bulk', { ordered: true });

@@ -1,14 +1,9 @@
-// Tiny pub/sub signaling over free public MQTT-over-WebSocket brokers.
-// Only used to exchange join requests and WebRTC offers/answers/ICE.
-// All real data (video, slides, events) goes over WebRTC data channels / media.
-// We connect to several brokers at once and de-duplicate, so one broker being
-// down does not break joining. Swap BROKERS for your own server later.
-import mqtt from 'mqtt';
-
-export const BROKERS = [
-  'wss://broker.emqx.io:8084/mqtt',
-  'wss://broker.hivemq.com:8884/mqtt',
-];
+// Private signaling over a WebSocket relay (Cloudflare Worker in /worker, or local-relay.mjs for tests).
+// Only join/approval and WebRTC offer/answer/ICE pass through it. Video, slides and events go over WebRTC.
+export const SIGNAL_URL =
+  (typeof localStorage !== 'undefined' && localStorage.getItem('airdeck_signal_url')) ||
+  import.meta.env.VITE_SIGNAL_URL ||
+  'https://airdeck-signal.airdeck-hero.workers.dev';
 
 export const ROOT = 'airdeck/v1';
 export const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -23,81 +18,82 @@ export function normalizeCode(code) {
   return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
-const rid = () => Math.random().toString(36).slice(2, 10);
+const wsUrl = (room) => SIGNAL_URL.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws?room=' + room;
+
+let iceCache = null;
+/** ICE servers incl. TURN relay (needed when devices are on different networks). */
+export async function getIceServers() {
+  if (iceCache) return iceCache;
+  const fb = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+  try {
+    const r = await fetch(SIGNAL_URL.replace(/\/$/, '') + '/turn');
+    const j = await r.json();
+    if (j.iceServers) return (iceCache = j.iceServers);
+  } catch {}
+  return fb;
+}
 
 export class Signaling {
-  /**
-   * @param {{will?: {topic:string,payload:string,retain?:boolean}}} opts
-   */
-  constructor(opts = {}) {
-    this.opts = opts;
-    this.clients = [];
-    this.handlers = new Map(); // topic -> fn(msg)
-    this.seen = new Set();
+  constructor(room) {
+    this.room = normalizeCode(room);
+    this.handlers = new Map();
     this.onStatus = () => {};
+    this.ws = null;
+    this.closed = false;
+    this.queue = [];
+    this.retainedPub = new Map();
   }
-
   connect() {
-    BROKERS.forEach((url) => {
-      const c = mqtt.connect(url, {
-        clientId: 'adk_' + rid() + rid(),
-        reconnectPeriod: 3000,
-        connectTimeout: 8000,
-        clean: true,
-        will: this.opts.will
-          ? {
-              topic: this.opts.will.topic,
-              payload: this.opts.will.payload,
-              retain: !!this.opts.will.retain,
-              qos: 0,
-            }
-          : undefined,
-      });
-      c.on('connect', () => {
-        for (const t of this.handlers.keys()) c.subscribe(t, { qos: 0 });
-        this.onStatus(this.connectedCount());
-      });
-      c.on('close', () => this.onStatus(this.connectedCount()));
-      c.on('error', () => {});
-      c.on('message', (topic, payload) => {
-        let msg;
-        try {
-          msg = JSON.parse(payload.toString());
-        } catch {
-          return;
-        }
-        if (msg && msg.m) {
-          if (this.seen.has(msg.m)) return;
-          this.seen.add(msg.m);
-          if (this.seen.size > 500) this.seen = new Set([...this.seen].slice(-200));
-        }
-        const h = this.handlers.get(topic);
-        if (h) h(msg, topic);
-      });
-      this.clients.push(c);
-    });
+    if (this.closed) return;
+    const ws = (this.ws = new WebSocket(wsUrl(this.room)));
+    ws.onopen = () => {
+      for (const t of this.handlers.keys()) ws.send(JSON.stringify({ op: 'sub', topic: t }));
+      for (const [t, m] of this.retainedPub) ws.send(JSON.stringify({ op: 'pub', topic: t, msg: m, retain: true }));
+      this.queue.splice(0).forEach((q) => ws.send(q));
+      this.onStatus(1);
+      this._hb = setInterval(() => ws.readyState === 1 && ws.send('{"op":"ping","topic":"x"}'), 25000);
+    };
+    ws.onmessage = (e) => {
+      let m;
+      try {
+        m = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      const h = m.topic && this.handlers.get(m.topic);
+      if (h) h(m.msg, m.topic);
+    };
+    ws.onclose = () => {
+      clearInterval(this._hb);
+      this.onStatus(0);
+      if (!this.closed) setTimeout(() => this.connect(), 2000);
+    };
+    ws.onerror = () => {};
   }
-
   connectedCount() {
-    return this.clients.filter((c) => c.connected).length;
+    return this.ws && this.ws.readyState === 1 ? 1 : 0;
   }
-
+  _send(o) {
+    const s = JSON.stringify(o);
+    if (this.ws && this.ws.readyState === 1) this.ws.send(s);
+    else if (o.op !== 'pub' || !o.retain) this.queue.push(s);
+  }
   subscribe(topic, fn) {
     this.handlers.set(topic, fn);
-    this.clients.forEach((c) => c.connected && c.subscribe(topic, { qos: 0 }));
+    this._send({ op: 'sub', topic });
   }
-
   publish(topic, msg, retain = false) {
-    const body = JSON.stringify({ ...msg, m: rid() + rid() });
-    this.clients.forEach((c) => c.connected && c.publish(topic, body, { qos: 0, retain }));
+    if (retain) this.retainedPub.set(topic, msg);
+    this._send({ op: 'pub', topic, msg, retain });
   }
-
   clearRetained(topic) {
-    this.clients.forEach((c) => c.connected && c.publish(topic, '', { qos: 0, retain: true }));
+    this.retainedPub.delete(topic);
+    this._send({ op: 'pub', topic, msg: null, retain: true });
   }
-
   close() {
-    this.clients.forEach((c) => c.end(true));
-    this.clients = [];
+    this.closed = true;
+    try {
+      this.ws && this.ws.close();
+    } catch {}
   }
 }

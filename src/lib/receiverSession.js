@@ -1,16 +1,16 @@
 // Browser receiver (a TV browser, or a second laptop). Same protocol as the Android app.
-import { Signaling, ROOT, normalizeCode } from './signaling.js';
+import { Signaling, ROOT, normalizeCode, getIceServers } from './signaling.js';
 
-const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const rid = () => Math.random().toString(36).slice(2, 10);
 
 export class ReceiverSession {
   constructor(code, name = 'Web screen') {
     this.code = normalizeCode(code);
     this.id = rid();
+    this.sid = rid();
     this.name = name;
     this.base = `${ROOT}/${this.code}`;
-    this.sig = new Signaling();
+    this.sig = new Signaling(this.code);
     this.state = 'connecting'; // connecting | waiting | connected | failed | ended
     this.error = '';
     this.content = 'idle';
@@ -37,12 +37,13 @@ export class ReceiverSession {
       }
     });
     let tries = 0;
-    const join = () => this.sig.publish(`${this.base}/host`, { t: 'join', id: this.id, name: this.name });
+    const join = () => this.sig.publish(`${this.base}/host`, { t: 'join', id: this.id, name: this.name, sid: this.sid });
     setTimeout(join, 800);
     this._timer = setInterval(() => {
       if (this._left || this.state === 'connected') return clearInterval(this._timer);
       tries++;
-      if (tries > 8 && this.state === 'connecting') {
+      if (this._gotOffer) return;
+      if (tries > 10 && this.state === 'connecting') {
         clearInterval(this._timer);
         this._fail(`Room ${this.code} not found. Check the code and that the host room is open.`);
       } else if (this.state === 'connecting') join();
@@ -61,7 +62,10 @@ export class ReceiverSession {
       this.onChange();
     } else if (m.t === 'deny') this._fail('The host declined this screen.');
     else if (m.t === 'kick') this._end('Removed by host.');
-    else if (m.t === 'offer') await this._onOffer(m.sdp);
+    else if (m.t === 'offer') {
+      this._gotOffer = true;
+      await this._onOffer(m.sdp);
+    }
     else if (m.t === 'ice' && m.c) {
       if (this.pc && this.pc.remoteDescription) this.pc.addIceCandidate(m.c).catch(() => {});
       else this._q.push(m.c);
@@ -70,7 +74,7 @@ export class ReceiverSession {
 
   async _onOffer(sdp) {
     this.pc?.close();
-    const pc = (this.pc = new RTCPeerConnection({ iceServers: ICE }));
+    const pc = (this.pc = new RTCPeerConnection({ iceServers: await getIceServers() }));
     pc.onicecandidate = (e) => {
       if (e.candidate) this.sig.publish(`${this.base}/host`, { t: 'ice', id: this.id, c: e.candidate.toJSON() });
     };
