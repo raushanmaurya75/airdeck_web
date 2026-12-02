@@ -5,7 +5,7 @@ import { normalizeCode } from '../lib/signaling';
 // Browser receiver: open /tv on a smart TV browser or another screen, type the room code.
 export default function TvReceiver() {
   const [, force] = useReducer((n) => n + 1, 0);
-  const [code, setCode] = useState(new URLSearchParams(location.search).get('code') || '');
+  const [code, setCode] = useState(new URLSearchParams(location.search).get('code') || localStorage.getItem('airdeck_last_tv_code') || '');
   const [s, setS] = useState(null);
   const vref = useRef(null);
   const scrollRef = useRef(null);
@@ -20,6 +20,7 @@ export default function TvReceiver() {
 
   const join = () => {
     if (!normalizeCode(code)) return;
+    try { localStorage.setItem('airdeck_last_tv_code', normalizeCode(code)); } catch {}
     const x = new ReceiverSession(code, 'Web screen ' + Math.random().toString(36).slice(2, 5).toUpperCase());
     x.onChange = () => force();
     x.start();

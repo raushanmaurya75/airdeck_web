@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { Tv, Plus, Search } from 'lucide-react';
 import DisplayCard from '../components/DisplayCard';
 import PairDisplayModal from '../components/PairDisplayModal';
-import { getDisplays, deleteDisplay } from '../services/storageService';
+import { getDisplays, deleteDisplay, getRooms, deleteRoom } from '../services/storageService';
 import { useToast } from '../context/ToastContext';
 
 export default function DisplaysWorkspace({ isPairModalOpen, setIsPairModalOpen }) {
   const { success } = useToast();
   const [displays, setDisplays] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [rooms, setRooms] = useState(() => getRooms());
 
   const refreshDisplays = () => {
     const loaded = getDisplays();
@@ -70,6 +71,25 @@ export default function DisplaysWorkspace({ isPairModalOpen, setIsPairModalOpen 
       </section>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex-1 w-full">
+        {rooms.length > 0 && (
+          <div className="mb-6">
+            <div className="text-xs font-mono text-secondary-token mb-2">Recent live rooms (saved in this browser)</div>
+            <div className="flex flex-wrap gap-2">
+              {rooms.slice(0, 10).map((r) => (
+                <div key={r.code} className="flex items-center gap-2 px-3 py-1.5 rounded border border-hairline bg-surface text-xs text-primary-token">
+                  <Link to={`/console/room/${r.code}`} className="font-mono font-semibold">{r.code}</Link>
+                  <span className="text-secondary-token">{r.updatedAt ? new Date(r.updatedAt).toLocaleString() : ''}</span>
+                  <button
+                    className="text-secondary-token cursor-pointer"
+                    onClick={() => { deleteRoom(r.code); setRooms(getRooms()); }}
+                  >
+                    remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {displays.length === 0 ? (
           <div className="my-10 max-w-xl mx-auto p-12 sm:p-14 rounded bg-surface border border-hairline text-center flex flex-col items-center">
             <Tv className="w-10 h-10 text-brand-accent mb-4" />
