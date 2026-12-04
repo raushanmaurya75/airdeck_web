@@ -16,6 +16,14 @@ export default {
       const id = env.ROOMS.idFromName(room);
       return env.ROOMS.get(id).fetch(req);
     }
+    if (url.pathname === '/live') {
+      const room = (url.searchParams.get('room') || '').toUpperCase();
+      if (!/^[A-Z0-9]{4,12}$/.test(room)) return Response.json({ live: false }, { headers: CORS });
+      try {
+        const r = await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch('https://room/live');
+        return Response.json(await r.json(), { headers: CORS });
+      } catch (_) { return Response.json({ live: false }, { headers: CORS }); }
+    }
     if (url.pathname === '/turn') {
       const fallback = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
       // Gate: relay credentials only for a live room (host connected and published) and with a per-room hourly cap.
@@ -89,6 +97,9 @@ export class Room {
         return Response.json({ ok: true });
       }
       return Response.json((await this.state.storage.get('cfg')) || {});
+    }
+    if (new URL(req.url).pathname === '/live') {
+      return Response.json({ live: this.socks.size > 0 && this.retained.size > 0 });
     }
     if (new URL(req.url).pathname === '/active') {
       const now = Date.now();
