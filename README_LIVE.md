@@ -15,6 +15,6 @@ Receiver (Flutter, this repo): enter the code on the TV -> joins directly (or wa
 ## Limits (free setup)
 - Mesh: the host uploads one stream per TV (~2.5 Mbps at 720p, ~4.5 Mbps at 1080p). Max TVs = host upload / bitrate.
   Slides and PDF scale much further (tiny events). For big rooms move to an SFU server later.
-- No TURN server: strict or guest WiFi (client isolation) can block direct connections.
+- TURN relay (Metered, free plan) is a last resort only: the first attempt gathers host/srflx candidates alone, so devices on the same Wi-Fi connect directly and relay nothing. The relay is added only on a retry after a direct connection fails (strict or guest Wi-Fi with client isolation).
 - Public brokers are shared and unauthenticated: use approval mode for sensitive rooms.
 - PowerPoint animations are not played; use Screen share mode for that.

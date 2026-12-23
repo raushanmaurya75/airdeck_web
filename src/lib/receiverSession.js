@@ -64,7 +64,7 @@ export class ReceiverSession {
     else if (m.t === 'kick') this._end('Removed by host.');
     else if (m.t === 'offer') {
       this._gotOffer = true;
-      await this._onOffer(m.sdp);
+      await this._onOffer(m.sdp, m.turn === true);
     }
     else if (m.t === 'ice' && m.c) {
       if (this.pc && this.pc.remoteDescription) this.pc.addIceCandidate(m.c).catch(() => {});
@@ -72,11 +72,28 @@ export class ReceiverSession {
     }
   }
 
-  async _onOffer(sdp) {
+  async _onOffer(sdp, useTurn = false) {
     this.pc?.close();
-    const pc = (this.pc = new RTCPeerConnection({ iceServers: await getIceServers(this.code) }));
+    // useTurn is false for the normal attempt, so no relay candidate is gathered and a
+    // same-network TV links directly. The host sets it only on the retry after a failure.
+    const pc = (this.pc = new RTCPeerConnection({
+      iceServers: await getIceServers(this.code, { relay: useTurn }),
+      iceCandidatePoolSize: 0,
+    }));
     pc.onicecandidate = (e) => {
       if (e.candidate) this.sig.publish(`${this.base}/host`, { t: 'ice', id: this.id, c: e.candidate.toJSON() });
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc !== this.pc || this._left) return;
+      if (pc.connectionState !== 'failed') return;
+      // Direct link failed: re-join so the host rebuilds this TV with the TURN relay.
+      this.state = 'connecting';
+      this._gotOffer = false;
+      this.onChange();
+      setTimeout(() => {
+        if (this._left || this.state === 'connected') return;
+        this.sig.publish(`${this.base}/host`, { t: 'join', id: this.id, name: this.name, sid: this.sid });
+      }, 1500);
     };
     pc.ontrack = (e) => {
       this.stream.addTrack(e.track);

@@ -23,6 +23,7 @@ export class HostSession {
     this.base = `${ROOT}/${code}`;
     this.peers = new Map(); // id -> peer
     this.pending = new Map(); // id -> {id,name}
+    this.turnIds = new Set(); // TVs whose direct connection failed: later attempts start with the relay
     this.stream = null;
     this.deck = null; // {id,name,pages:[{blob,w,h,chunks?}]}
     this.view = { mode: 'slide', page: 0, y: 0, zoom: 1, cx: 0.5, cy: 0.5 };
@@ -110,7 +111,7 @@ export class HostSession {
         this.onChange();
         return;
       }
-      this._accept(m.id, m.name, m.res, m.sid || '');
+      this._accept(m.id, m.name, m.res, m.sid || '', this.turnIds.has(m.id) ? 1 : 0);
     } else if (m.t === 'answer') {
       const p = this.peers.get(m.id);
       if (p)
@@ -159,9 +160,14 @@ export class HostSession {
     this.approvedIds?.delete(id);
   }
 
-  async _accept(id, name, res, sid) {
-    const pc = new RTCPeerConnection({ iceServers: (await getIceServers(this.code)) });
-    const peer = { id, name: name || 'TV', pc, status: 'connecting', rtt: null, info: res || '', sent: new Set(), sid: sid ?? this._lastSid ?? '' };
+  async _accept(id, name, res, sid, attempt = 0) {
+    // attempt 0 = STUN only (same-network TVs connect directly, no TURN used at all);
+    // attempt 1 = the retry, which adds the TURN relay as the last resort.
+    const pc = new RTCPeerConnection({
+      iceServers: await getIceServers(this.code, { relay: attempt > 0 }),
+      iceCandidatePoolSize: 0,
+    });
+    const peer = { id, name: name || 'TV', pc, status: 'connecting', rtt: null, info: res || '', sent: new Set(), sid: sid ?? this._lastSid ?? '', turnTried: attempt > 0 };
     this.peers.set(id, peer);
     peer.ctl = pc.createDataChannel('ctl', { ordered: true });
     peer.bulk = pc.createDataChannel('bulk', { ordered: true });
@@ -176,12 +182,17 @@ export class HostSession {
       const s = pc.connectionState;
       if (s === 'connected') peer.status = 'connected';
       else if (s === 'failed' || s === 'closed') {
+        if (s === 'failed' && !peer.turnTried) return this._retryWithTurn(peer);
         this._dropPeer(peer);
         return;
       } else if (s === 'disconnected') {
         peer.status = 'reconnecting';
         clearTimeout(peer._dc);
-        peer._dc = setTimeout(() => peer.pc.connectionState !== 'connected' && this._dropPeer(peer), 12000);
+        peer._dc = setTimeout(() => {
+          if (peer.pc.connectionState === 'connected') return;
+          if (!peer.turnTried) return this._retryWithTurn(peer);
+          this._dropPeer(peer);
+        }, 12000);
       } else peer.status = 'connecting';
       this._publishStatus();
       this.onChange();
@@ -189,9 +200,19 @@ export class HostSession {
     await this._applyTracks(peer);
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    this.sig.publish(this._tvTopic(id), { t: 'offer', sdp: offer.sdp, name: this.name });
+    this.sig.publish(this._tvTopic(id), { t: 'offer', sdp: offer.sdp, name: this.name, turn: attempt > 0 });
     peer._to = setTimeout(() => peer.status !== 'connected' && this._dropPeer(peer), 30000);
     this.onChange();
+  }
+
+  // The direct (host/srflx) attempt failed. Rebuild this TV's connection once with the TURN
+  // relay added, and remember the TV so any later attempt starts with the relay straight away.
+  _retryWithTurn(peer) {
+    if (this.peers.get(peer.id) !== peer) return;
+    const { id, name, info, sid } = peer;
+    this.turnIds.add(id);
+    this._dropPeer(peer);
+    this._accept(id, name, info, sid, 1);
   }
 
   _dropPeer(peer) {

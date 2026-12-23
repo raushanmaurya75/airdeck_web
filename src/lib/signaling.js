@@ -20,17 +20,37 @@ export function normalizeCode(code) {
 
 const wsUrl = (room) => SIGNAL_URL.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws?room=' + room;
 
-let iceCache = null;
-/** ICE servers incl. TURN relay (needed when devices are on different networks). */
-export async function getIceServers(room) {
-  if (iceCache) return iceCache;
-  const fb = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+export const STUN_SERVERS = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+
+let turnCache = null;
+/**
+ * TURN relay servers, fetched lazily. A first connection attempt never asks for them, so two
+ * devices on the same network connect over host/srflx candidates and use no relay bandwidth.
+ * Only the retry after a failed direct connection calls this.
+ */
+export async function getTurnServers(room) {
+  if (turnCache) return turnCache;
   try {
     const r = await fetch(SIGNAL_URL.replace(/\/$/, '') + '/turn?room=' + encodeURIComponent(normalizeCode(room || '')));
     const j = await r.json();
-    if (j.iceServers) return j.turn ? (iceCache = j.iceServers) : j.iceServers;
+    if (j.turn && Array.isArray(j.iceServers)) {
+      const relay = j.iceServers.filter((s) => [].concat(s.urls).some((u) => /^turns?:/i.test(String(u))));
+      if (relay.length) return (turnCache = relay);
+    }
   } catch {}
-  return fb;
+  return [];
+}
+
+/**
+ * ICE servers for one attempt. Attempt 0 (the normal case) is STUN only: no relay candidate
+ * exists, so a same-network session can never be routed through TURN. `relay: true` is used
+ * only for the retry after a direct connection failed, and even then host/srflx pairs keep
+ * their higher priority, so the relay stays the last resort.
+ */
+export async function getIceServers(room, { relay = false } = {}) {
+  if (!relay) return STUN_SERVERS;
+  const turn = await getTurnServers(room);
+  return turn.length ? [...STUN_SERVERS, ...turn] : STUN_SERVERS;
 }
 
 export class Signaling {
